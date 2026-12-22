@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>實作 08-03｜DMT 系級人數 SVG 長條圖（JSON 數據驅動）</title>
+  <style>
+    :root {
+      --bg: #070b19;
+      --panel: #0f172a;
+      --panel-2: #162038;
+      --line: #293b5f;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --cyan: #22d3ee;
+      --violet: #a855f7;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(34, 211, 238, 0.14), transparent 36%),
+        radial-gradient(circle at 88% 12%, rgba(168, 85, 247, 0.16), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px 18px 48px;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: linear-gradient(135deg, rgba(22, 32, 56, 0.95), rgba(15, 23, 42, 0.95));
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    h1 {
+      font-size: 24px;
+      color: var(--cyan);
+      letter-spacing: 0.5px;
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 14px;
+      margin-top: 4px;
+    }
+
+    .status {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #6ee7b7;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 880px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--cyan);
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    svg#barChart {
+      width: 100%;
+      height: 360px;
+      display: block;
+      background: #060a14;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+    }
+
+    .tooltip {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid #334155;
+      font-size: 13.5px;
+    }
+
+    .dropzone {
+      position: relative;
+      display: block;
+      border: 1.5px dashed rgba(34, 211, 238, 0.55);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+      background: rgba(34, 211, 238, 0.05);
+      cursor: pointer;
+      margin-bottom: 12px;
+      transition: 0.2s ease;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--violet);
+      background: rgba(168, 85, 247, 0.14);
+    }
+
+    .dropzone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .dropzone small {
+      display: block;
+      color: var(--muted);
+      margin-top: 4px;
+      font-size: 12px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    button {
+      background: #1d4ed8;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    button:hover { background: #2563eb; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 14px;
+      font-size: 14px;
+    }
+
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #1e293b;
+      text-align: left;
+    }
+
+    th { color: var(--cyan); }
+
+    textarea {
+      width: 100%;
+      min-height: 150px;
+      background: #060a14;
+      color: #e9d5ff;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>DMT 系級人數長條圖（實作 08-03）</h1>
+        <p class="sub">資料與畫面分離：讀取外部 <code>08-03.json</code> 並以 SVG 繪製長條圖</p>
+      </div>
+      <div id="statusBadge" class="status">READY // 預設資料</div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <div class="card-title">
+          <span>SVG 長條圖</span>
+          <span id="totalText" style="color: var(--muted); font-size: 13px;">總人數：40 人</span>
+        </div>
+        <svg id="barChart" viewBox="0 0 640 360" role="img" aria-label="DMT 四個年級人數 SVG 長條圖"></svg>
+        <div id="infoBox" class="tooltip">將滑鼠移到長條上可查看人數與占比。</div>
+      </section>
+
+      <aside class="card">
+        <div class="card-title">
+          <span>JSON 資料來源</span>
+        </div>
+
+        <label id="dropzone" class="dropzone" for="jsonInput">
+          <strong>點擊選擇或拖曳 08-03.json</strong>
+          <small>支援 JSON 陣列格式：[{"年級":"一年級","人數":8}, ...]</small>
+          <input id="jsonInput" type="file" accept=".json,application/json" />
+        </label>
+
+        <div class="btn-row">
+          <button type="button" id="fetchBtn">讀取同資料夾 08-03.json</button>
+          <button type="button" id="applyBtn" class="secondary">套用下方 JSON</button>
+          <button type="button" id="resetBtn" class="secondary">還原預設</button>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>年級</th>
+              <th>人數</th>
+              <th>占比</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+
+        <div class="card-title" style="font-size: 13px; margin-bottom: 6px;">
+          <span>08-03.json 內容（可編輯後按「套用下方 JSON」）</span>
+        </div>
+        <textarea id="jsonEditor"></textarea>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_DATA = [
+      { "年級": "一年級", "人數": 8 },
+      { "年級": "二年級", "人數": 12 },
+      { "年級": "三年級", "人數": 12 },
+      { "年級": "四年級", "人數": 8 }
+    ];
+
+    function parseAndNormalize(rawText) {
+      const cleaned = String(rawText || "").replace(/^\uFEFF/, "").trim();
+      const parsed = JSON.parse(cleaned);
+      const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.data) ? parsed.data : null);
+      if (!list || list.length === 0) {
+        throw new Error("JSON 必須為非空陣列");
+      }
+
+      const rows = list.map(item => {
+        const grade = String(item["年級"] ?? item["grade"] ?? "").trim();
+        const count = Number(item["人數"] ?? item["count"]);
+        if (!grade || Number.isNaN(count) || count < 0) {
+          throw new Error("每筆資料需包含「年級」與非負數「人數」");
+        }
+        return { "年級": grade, "人數": count };
+      });
+
+      return rows;
+    }
+
+    function render(rows, sourceLabel, syncEditor = true) {
+      const total = rows.reduce((acc, r) => acc + r["人數"], 0);
+      document.getElementById("statusBadge").textContent = sourceLabel;
+      document.getElementById("totalText").textContent = `總人數：${total} 人`;
+
+      if (syncEditor) {
+        document.getElementById("jsonEditor").value = JSON.stringify(rows, null, 2);
+      }
+
+      const tbody = document.getElementById("tableBody");
+      tbody.innerHTML = "";
+      rows.forEach(r => {
+        const pct = total > 0 ? ((r["人數"] / total) * 100).toFixed(1) : "0.0";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${r["年級"]}</td><td>${r["人數"]}</td><td>${pct}%</td>`;
+        tbody.appendChild(tr);
+      });
+
+      drawSvgChart(rows, total);
+    }
+
+    function drawSvgChart(rows, total) {
+      const svg = document.getElementById("barChart");
+      const ns = "http://www.w3.org/2000/svg";
+      svg.innerHTML = "";
+
+      const width = 640;
+      const height = 360;
+      const margin = { top: 36, right: 24, bottom: 52, left: 58 };
+      const plotW = width - margin.left - margin.right;
+      const plotH = height - margin.top - margin.bottom;
+
+      const maxVal = Math.max(...rows.map(r => r["人數"]), 5);
+      const step = maxVal <= 10 ? 2 : Math.ceil(maxVal / 5);
+      const yMax = Math.ceil(maxVal / step) * step;
+
+      // Y 軸格線與刻度
+      for (let v = 0; v <= yMax; v += step) {
+        const y = margin.top + plotH - (v / yMax) * plotH;
+
+        const line = document.createElementNS(ns, "line");
+        line.setAttribute("x1", margin.left);
+        line.setAttribute("x2", width - margin.right);
+        line.setAttribute("y1", y);
+        line.setAttribute("y2", y);
+        line.setAttribute("stroke", v === 0 ? "#475569" : "#1e293b");
+        line.setAttribute("stroke-width", v === 0 ? "1.5" : "1");
+        svg.appendChild(line);
+
+        const label = document.createElementNS(ns, "text");
+        label.setAttribute("x", margin.left - 10);
+        label.setAttribute("y", y + 4);
+        label.setAttribute("text-anchor", "end");
+        label.setAttribute("fill", "#94a3b8");
+        label.setAttribute("font-size", "12");
+        label.textContent = v;
+        svg.appendChild(label);
+      }
+
+      const palette = ["#22d3ee", "#818cf8", "#c084fc", "#34d399", "#fbbf24"];
+      const slotW = plotW / rows.length;
+      const barW = Math.min(76, slotW * 0.55);
+
+      rows.forEach((row, i) => {
+        const val = row["人數"];
+        const barH = (val / yMax) * plotH;
+        const x = margin.left + i * slotW + (slotW - barW) / 2;
+        const y = margin.top + plotH - barH;
+        const pct = total > 0 ? ((val / total) * 100).toFixed(1) : "0.0";
+
+        const rect = document.createElementNS(ns, "rect");
+        rect.setAttribute("x", x);
+        rect.setAttribute("y", y);
+        rect.setAttribute("width", barW);
+        rect.setAttribute("height", Math.max(0, barH));
+        rect.setAttribute("rx", "6");
+        rect.setAttribute("fill", palette[i % palette.length]);
+        rect.style.cursor = "pointer";
+
+        rect.addEventListener("mouseenter", () => {
+          document.getElementById("infoBox").innerHTML =
+            `<strong>${row["年級"]}</strong>：<strong>${val} 人</strong>（占總人數 <strong>${pct}%</strong>）`;
+        });
+        svg.appendChild(rect);
+
+        const countText = document.createElementNS(ns, "text");
+        countText.setAttribute("x", x + barW / 2);
+        countText.setAttribute("y", y - 9);
+        countText.setAttribute("text-anchor", "middle");
+        countText.setAttribute("fill", "#f8fafc");
+        countText.setAttribute("font-size", "14");
+        countText.setAttribute("font-weight", "700");
+        countText.textContent = val;
+        svg.appendChild(countText);
+
+        const gradeText = document.createElementNS(ns, "text");
+        gradeText.setAttribute("x", x + barW / 2);
+        gradeText.setAttribute("y", margin.top + plotH + 24);
+        gradeText.setAttribute("text-anchor", "middle");
+        gradeText.setAttribute("fill", "#e2e8f0");
+        gradeText.setAttribute("font-size", "13");
+        gradeText.textContent = row["年級"];
+        svg.appendChild(gradeText);
+      });
+    }
+
+    async function loadExternalJson() {
+      try {
+        const res = await fetch("./08-03.json", { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const text = await res.text();
+        const rows = parseAndNormalize(text);
+        render(rows, "SYNCED // 08-03.json", true);
+      } catch (err) {
+        render(DEFAULT_DATA, "DEFAULT // 請上傳 08-03.json", true);
+      }
+    }
+
+    const jsonInput = document.getElementById("jsonInput");
+    const dropzone = document.getElementById("dropzone");
+
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const rows = parseAndNormalize(ev.target.result);
+          render(rows, `LOADED // ${file.name}`, true);
+        } catch (err) {
+          document.getElementById("infoBox").innerHTML =
+            `<span style="color:#fca5a5;">讀取失敗：${err.message}</span>`;
+        }
+      };
+      reader.readAsText(file, "utf-8");
+    }
+
+    jsonInput.addEventListener("change", (e) => {
+      if (e.target.files?.[0]) handleFile(e.target.files[0]);
+    });
+
+    ["dragenter", "dragover"].forEach(evt => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "dragend"].forEach(evt => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.remove("dragover");
+      });
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]);
+    });
+
+    document.getElementById("fetchBtn").addEventListener("click", loadExternalJson);
+
+    document.getElementById("applyBtn").addEventListener("click", () => {
+      try {
+        const rows = parseAndNormalize(document.getElementById("jsonEditor").value);
+        render(rows, "EDITED // 手動套用", false);
+      } catch (err) {
+        document.getElementById("infoBox").innerHTML =
+          `<span style="color:#fca5a5;">JSON 語法錯誤：${err.message}</span>`;
+      }
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      render(DEFAULT_DATA, "RESET // 預設資料", true);
+    });
+
+    render(DEFAULT_DATA, "READY // 預設資料", true);
+    if (window.location.protocol !== "file:") {
+      loadExternalJson();
+    }
+  </script>
+</body>
+</html>
