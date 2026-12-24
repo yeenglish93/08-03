@@ -3,472 +3,317 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>實作 08-03｜DMT 系級人數 SVG 長條圖（JSON 數據驅動）</title>
+  <title>8-2-3 星座星盤散佈圖（精準對齊版）</title>
   <style>
-    :root {
-      --bg: #070b19;
-      --panel: #0f172a;
-      --panel-2: #162038;
-      --line: #293b5f;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --cyan: #22d3ee;
-      --violet: #a855f7;
-      --emerald: #34d399;
-      --amber: #fbbf24;
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
-      background:
-        radial-gradient(circle at 12% 10%, rgba(34, 211, 238, 0.14), transparent 36%),
-        radial-gradient(circle at 88% 12%, rgba(168, 85, 247, 0.16), transparent 40%),
-        var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      padding: 28px 18px 48px;
-    }
-
-    .container {
-      max-width: 1080px;
-      margin: 0 auto;
-    }
-
-    header {
-      background: linear-gradient(135deg, rgba(22, 32, 56, 0.95), rgba(15, 23, 42, 0.95));
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 20px 24px;
-      margin-bottom: 20px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-    }
-
-    h1 {
-      font-size: 24px;
-      color: var(--cyan);
-      letter-spacing: 0.5px;
-    }
-
-    .sub {
-      color: var(--muted);
-      font-size: 14px;
-      margin-top: 4px;
-    }
-
-    .status {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 13px;
-      padding: 8px 12px;
-      border-radius: 8px;
-      background: rgba(52, 211, 153, 0.12);
-      border: 1px solid rgba(52, 211, 153, 0.45);
-      color: #6ee7b7;
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: 1.45fr 1fr;
-      gap: 20px;
-    }
-
-    @media (max-width: 880px) {
-      .grid { grid-template-columns: 1fr; }
-    }
-
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 20px;
-    }
-
-    .card-title {
-      font-size: 15px;
-      font-weight: 700;
-      color: var(--cyan);
-      margin-bottom: 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    svg#barChart {
-      width: 100%;
-      height: 360px;
-      display: block;
-      background: #060a14;
-      border: 1px solid #1e293b;
-      border-radius: 10px;
-    }
-
-    .tooltip {
-      margin-top: 12px;
-      padding: 10px 14px;
-      border-radius: 8px;
-      background: var(--panel-2);
-      border: 1px solid #334155;
-      font-size: 13.5px;
-    }
-
-    .dropzone {
-      position: relative;
-      display: block;
-      border: 1.5px dashed rgba(34, 211, 238, 0.55);
-      border-radius: 10px;
-      padding: 16px;
-      text-align: center;
-      background: rgba(34, 211, 238, 0.05);
-      cursor: pointer;
-      margin-bottom: 12px;
-      transition: 0.2s ease;
-    }
-
-    .dropzone:hover,
-    .dropzone.dragover {
-      border-color: var(--violet);
-      background: rgba(168, 85, 247, 0.14);
-    }
-
-    .dropzone input[type="file"] {
-      position: absolute;
-      inset: 0;
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
       width: 100%;
       height: 100%;
-      opacity: 0;
-      cursor: pointer;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #172554 0%, #090d1e 58%, #03050d 100%);
+      color: #f8fafc;
+      font-family: "Noto Sans TC", system-ui, -apple-system, sans-serif;
     }
-
-    .dropzone small {
-      display: block;
-      color: var(--muted);
-      margin-top: 4px;
-      font-size: 12px;
+    #starfield-bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+    .app {
+      position: relative; z-index: 1;
+      display: grid; grid-template-columns: 320px 1fr;
+      width: 100%; height: 100%; gap: 16px; padding: 16px;
     }
-
-    .btn-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 14px;
+    .panel {
+      background: rgba(9, 15, 36, 0.86); border: 1px solid rgba(147, 197, 253, 0.35);
+      border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px; overflow: auto;
     }
-
+    .panel h1 { margin: 0; font-size: 18px; color: #e0f2fe; }
+    .sub { margin: 0; font-size: 12px; color: #cbd5e1; line-height: 1.5; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
     button {
-      background: #1d4ed8;
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-size: 13px;
-      cursor: pointer;
+      padding: 10px 8px; border-radius: 10px; font-weight: 800; font-size: 12px; cursor: pointer;
+      border: 1px solid rgba(186, 230, 253, 0.7); background: rgba(30, 58, 138, 0.65); color: #f0f9ff;
     }
-
-    button:hover { background: #2563eb; }
-    button.secondary { background: #334155; }
-    button.secondary:hover { background: #475569; }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-bottom: 14px;
-      font-size: 14px;
+    .show-btn { background: linear-gradient(135deg, #e0f2fe, #fff); color: #090d1e; border-color: #fff; }
+    .status {
+      font-size: 12px; color: #bae6fd; background: rgba(59, 130, 246, 0.16);
+      border: 1px solid rgba(147, 197, 253, 0.3); padding: 8px 10px; border-radius: 10px; word-break: break-all;
     }
-
-    th, td {
-      padding: 8px 10px;
-      border-bottom: 1px solid #1e293b;
-      text-align: left;
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-card { background: rgba(3, 7, 18, 0.65); border: 1px solid rgba(147, 197, 253, 0.24); border-radius: 10px; padding: 10px; }
+    .stat-label { font-size: 11px; color: #94a3b8; }
+    .stat-val { margin-top: 4px; font-size: 14px; font-weight: 700; color: #fff; }
+    .table-wrap { border: 1px solid rgba(147, 197, 253, 0.22); border-radius: 10px; overflow: auto; max-height: 240px; background: rgba(3, 7, 18, 0.55); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 6px 8px; border-bottom: 1px solid rgba(147, 197, 253, 0.12); text-align: left; }
+    th { color: #bae6fd; position: sticky; top: 0; background: #0b132b; }
+    .chart-card {
+      background: rgba(7, 12, 30, 0.78); border: 1px solid rgba(191, 219, 254, 0.35);
+      border-radius: 16px; padding: 18px; display: flex; flex-direction: column; min-width: 0; min-height: 0;
     }
-
-    th { color: var(--cyan); }
-
-    textarea {
-      width: 100%;
-      min-height: 150px;
-      background: #060a14;
-      color: #e9d5ff;
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 10px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 12.5px;
-      line-height: 1.5;
-      resize: vertical;
+    .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 12px; }
+    .chart-title { font-size: 16px; font-weight: 700; color: #fff; }
+    .chart-pill { font-size: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(191, 219, 254, 0.45); color: #e0f2fe; background: rgba(30, 58, 138, 0.45); }
+    #scatter-svg { width: 100%; height: 100%; flex: 1; min-height: 360px; display: block; }
+    .tooltip {
+      position: fixed; z-index: 20; pointer-events: none; display: none; padding: 8px 12px;
+      border-radius: 10px; background: rgba(9, 15, 36, 0.95); border: 1px solid #fff; color: #fff; font-size: 12px;
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div>
-        <h1>DMT 系級人數長條圖（實作 08-03）</h1>
-        <p class="sub">資料與畫面分離：讀取外部 <code>08-03.json</code> 並以 SVG 繪製長條圖</p>
+  <canvas id="starfield-bg"></canvas>
+  <div class="app">
+    <aside class="panel">
+      <h1>8-2-3 星盤散佈控制台</h1>
+      <p class="sub">1. 上傳 CSV 2. 按「顯示變化」對齊座標亮起</p>
+      <div class="btn-row">
+        <button type="button" id="uploadBtn">上傳 CSV</button>
+        <button type="button" class="show-btn" id="showChangeBtn">顯示變化</button>
+        <button type="button" id="resetBtn">重置</button>
       </div>
-      <div id="statusBadge" class="status">READY // 預設資料</div>
-    </header>
-
-    <div class="grid">
-      <section class="card">
-        <div class="card-title">
-          <span>SVG 長條圖</span>
-          <span id="totalText" style="color: var(--muted); font-size: 13px;">總人數：40 人</span>
-        </div>
-        <svg id="barChart" viewBox="0 0 640 360" role="img" aria-label="DMT 四個年級人數 SVG 長條圖"></svg>
-        <div id="infoBox" class="tooltip">將滑鼠移到長條上可查看人數與占比。</div>
-      </section>
-
-      <aside class="card">
-        <div class="card-title">
-          <span>JSON 資料來源</span>
-        </div>
-
-        <label id="dropzone" class="dropzone" for="jsonInput">
-          <strong>點擊選擇或拖曳 08-03.json</strong>
-          <small>支援 JSON 陣列格式：[{"年級":"一年級","人數":8}, ...]</small>
-          <input id="jsonInput" type="file" accept=".json,application/json" />
-        </label>
-
-        <div class="btn-row">
-          <button type="button" id="fetchBtn">讀取同資料夾 08-03.json</button>
-          <button type="button" id="applyBtn" class="secondary">套用下方 JSON</button>
-          <button type="button" id="resetBtn" class="secondary">還原預設</button>
-        </div>
-
+      <input type="file" id="csvFile" accept=".csv,text/csv" style="display:none;" />
+      <div id="status" class="status">尚未上傳 CSV，右側為空白星盤</div>
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-label">資料筆數</div><div class="stat-val" id="statCount">-</div></div>
+        <div class="stat-card"><div class="stat-label">X 範圍</div><div class="stat-val" id="statRange">-</div></div>
+        <div class="stat-card"><div class="stat-label">Y 平均</div><div class="stat-val" id="statAvg">-</div></div>
+        <div class="stat-card"><div class="stat-label">相關係數 r</div><div class="stat-val" id="statCorr">-</div></div>
+      </div>
+      <div class="table-wrap">
         <table>
-          <thead>
-            <tr>
-              <th>年級</th>
-              <th>人數</th>
-              <th>占比</th>
-            </tr>
-          </thead>
+          <thead><tr><th>X (Input)</th><th>Y (Quality)</th><th>備註</th></tr></thead>
           <tbody id="tableBody"></tbody>
         </table>
+      </div>
+    </aside>
 
-        <div class="card-title" style="font-size: 13px; margin-bottom: 6px;">
-          <span>08-03.json 內容（可編輯後按「套用下方 JSON」）</span>
-        </div>
-        <textarea id="jsonEditor"></textarea>
-      </aside>
-    </div>
+    <main class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title">Scatterplot for quality characteristic XXX</div>
+        <div class="chart-pill" id="chartSummary">等待上傳 CSV 與顯示變化</div>
+      </div>
+      <svg id="scatter-svg" viewBox="0 0 960 560" preserveAspectRatio="none">
+        <defs>
+          <filter id="whiteGlow" x="-100%" y="-100%" width="300%" height="300%">
+            <feGaussianBlur stdDeviation="3.5" result="blur" />
+            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+        </defs>
+        <g id="gridLayer"></g>
+        <g id="axisLayer"></g>
+        <g id="guideLayer"></g>
+        <g id="pointLayer"></g>
+      </svg>
+    </main>
   </div>
+  <div id="tooltip" class="tooltip"></div>
 
   <script>
-    const DEFAULT_DATA = [
-      { "年級": "一年級", "人數": 8 },
-      { "年級": "二年級", "人數": 12 },
-      { "年級": "三年級", "人數": 12 },
-      { "年級": "四年級", "人數": 8 }
-    ];
-
-    function parseAndNormalize(rawText) {
-      const cleaned = String(rawText || "").replace(/^\uFEFF/, "").trim();
-      const parsed = JSON.parse(cleaned);
-      const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.data) ? parsed.data : null);
-      if (!list || list.length === 0) {
-        throw new Error("JSON 必須為非空陣列");
-      }
-
-      const rows = list.map(item => {
-        const grade = String(item["年級"] ?? item["grade"] ?? "").trim();
-        const count = Number(item["人數"] ?? item["count"]);
-        if (!grade || Number.isNaN(count) || count < 0) {
-          throw new Error("每筆資料需包含「年級」與非負數「人數」");
-        }
-        return { "年級": grade, "人數": count };
+    const bgCanvas = document.getElementById('starfield-bg');
+    const bgCtx = bgCanvas.getContext('2d');
+    const zodiac = ['♈','♉','♊','♋','♌','♍','♎','♏','♐','♑','♒','♓'];
+    let stars = [], angle = 0;
+    function initBg() {
+      bgCanvas.width = window.innerWidth; bgCanvas.height = window.innerHeight;
+      stars = Array.from({ length: 120 }, () => ({ x: Math.random() * bgCanvas.width, y: Math.random() * bgCanvas.height, r: Math.random() * 1.7 + 0.4, p: Math.random() * Math.PI * 2 }));
+    }
+    initBg();
+    window.addEventListener('resize', initBg);
+    function drawBg(t) {
+      bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+      stars.forEach((s) => {
+        const a = 0.25 + 0.6 * (0.5 + 0.5 * Math.sin(t * 0.03 + s.p));
+        bgCtx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
+        bgCtx.beginPath(); bgCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2); bgCtx.fill();
       });
+      const cx = bgCanvas.width * 0.63, cy = bgCanvas.height * 0.54;
+      const rOut = Math.min(bgCanvas.width, bgCanvas.height) * 0.44, rIn = rOut * 0.78;
+      bgCtx.save(); bgCtx.translate(cx, cy); bgCtx.rotate(angle);
+      bgCtx.strokeStyle = 'rgba(191,219,254,0.16)';
+      bgCtx.beginPath(); bgCtx.arc(0, 0, rOut, 0, Math.PI * 2); bgCtx.stroke();
+      bgCtx.beginPath(); bgCtx.arc(0, 0, rIn, 0, Math.PI * 2); bgCtx.stroke();
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        bgCtx.beginPath(); bgCtx.moveTo(Math.cos(a) * rIn, Math.sin(a) * rIn); bgCtx.lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut); bgCtx.stroke();
+        const mid = a + Math.PI / 12;
+        bgCtx.save(); bgCtx.translate(Math.cos(mid) * (rOut + rIn) / 2, Math.sin(mid) * (rOut + rIn) / 2); bgCtx.rotate(mid + Math.PI / 2);
+        bgCtx.fillStyle = 'rgba(224,242,254,0.35)'; bgCtx.font = '18px serif'; bgCtx.textAlign = 'center'; bgCtx.textBaseline = 'middle';
+        bgCtx.fillText(zodiac[i], 0, 0); bgCtx.restore();
+      }
+      bgCtx.restore();
+      angle += 0.0014;
+      requestAnimationFrame(drawBg);
+    }
+    requestAnimationFrame(drawBg);
 
+    const VB_W = 960, VB_H = 560;
+    const PAD = { top: 24, right: 32, bottom: 72, left: 108 };
+    const PLOT_W = VB_W - PAD.left - PAD.right;
+    const PLOT_H = VB_H - PAD.top - PAD.bottom;
+
+    const gridLayer = document.getElementById('gridLayer');
+    const axisLayer = document.getElementById('axisLayer');
+    const guideLayer = document.getElementById('guideLayer');
+    const pointLayer = document.getElementById('pointLayer');
+    const tooltip = document.getElementById('tooltip');
+
+    let pendingRows = [], pendingLabel = '', timers = [];
+
+    function svgEl(tag, attrs = {}) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      return el;
+    }
+
+    function drawAxes(minX, maxX, minY, maxY) {
+      gridLayer.innerHTML = '';
+      axisLayer.innerHTML = '';
+      gridLayer.appendChild(svgEl('rect', { x: PAD.left, y: PAD.top, width: PLOT_W, height: PLOT_H, fill: 'rgba(2,6,23,0.28)', stroke: 'rgba(191,219,254,0.5)', 'stroke-width': 1.2 }));
+
+      for (let i = 0; i <= 5; i++) {
+        const y = PAD.top + (PLOT_H / 5) * i;
+        gridLayer.appendChild(svgEl('line', { x1: PAD.left, y1: y, x2: VB_W - PAD.right, y2: y, stroke: 'rgba(191,219,254,0.18)', 'stroke-width': 1 }));
+        const t = svgEl('text', { x: PAD.left - 12, y: y + 4, fill: '#dbeafe', 'font-size': 13, 'font-family': 'monospace', 'text-anchor': 'end' });
+        t.textContent = (maxY - ((maxY - minY) / 5) * i).toFixed(1);
+        axisLayer.appendChild(t);
+      }
+      for (let i = 0; i <= 5; i++) {
+        const ratio = i / 5;
+        const x = PAD.left + ratio * PLOT_W;
+        gridLayer.appendChild(svgEl('line', { x1: x, y1: PAD.top, x2: x, y2: PAD.top + PLOT_H, stroke: 'rgba(191,219,254,0.12)', 'stroke-width': 1 }));
+        const t = svgEl('text', { x, y: PAD.top + PLOT_H + 26, fill: '#dbeafe', 'font-size': 13, 'font-family': 'monospace', 'text-anchor': 'middle' });
+        t.textContent = (minX + (maxX - minX) * ratio).toFixed(ratio === 0 || ratio === 1 ? 0 : 1);
+        axisLayer.appendChild(t);
+      }
+      const xTitle = svgEl('text', { x: PAD.left + PLOT_W / 2, y: VB_H - 10, fill: '#e0f2fe', 'font-size': 15, 'font-weight': 'bold', 'text-anchor': 'middle' });
+      xTitle.textContent = 'Process input';
+      axisLayer.appendChild(xTitle);
+
+      const yTitle = svgEl('text', { x: 24, y: PAD.top + PLOT_H / 2, fill: '#e0f2fe', 'font-size': 15, 'font-weight': 'bold', 'text-anchor': 'middle', transform: `rotate(-90 24 ${PAD.top + PLOT_H / 2})` });
+      yTitle.textContent = 'Quality characteristic XXX';
+      axisLayer.appendChild(yTitle);
+    }
+    drawAxes(0, 20, 92, 104);
+
+    function parseCSV(text) {
+      const clean = text.replace(/^\uFEFF/, '').trim();
+      const lines = clean.split(/\r?\n/).filter(Boolean);
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(',').map((s) => s.trim());
+        const x = Number(cols[0]);
+        const y = Number(cols[1]);
+        const note = cols[2] || '';
+        if (!Number.isNaN(x) && !Number.isNaN(y)) rows.push({ x, y, note });
+      }
       return rows;
     }
 
-    function render(rows, sourceLabel, syncEditor = true) {
-      const total = rows.reduce((acc, r) => acc + r["人數"], 0);
-      document.getElementById("statusBadge").textContent = sourceLabel;
-      document.getElementById("totalText").textContent = `總人數：${total} 人`;
-
-      if (syncEditor) {
-        document.getElementById("jsonEditor").value = JSON.stringify(rows, null, 2);
-      }
-
-      const tbody = document.getElementById("tableBody");
-      tbody.innerHTML = "";
-      rows.forEach(r => {
-        const pct = total > 0 ? ((r["人數"] / total) * 100).toFixed(1) : "0.0";
-        const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${r["年級"]}</td><td>${r["人數"]}</td><td>${pct}%</td>`;
-        tbody.appendChild(tr);
-      });
-
-      drawSvgChart(rows, total);
+    function calcCorr(rows) {
+      const n = rows.length;
+      if (n < 2) return '0.00';
+      const mx = rows.reduce((s, r) => s + r.x, 0) / n;
+      const my = rows.reduce((s, r) => s + r.y, 0) / n;
+      let num = 0, dx = 0, dy = 0;
+      rows.forEach((r) => { const a = r.x - mx, b = r.y - my; num += a * b; dx += a * a; dy += b * b; });
+      return Math.sqrt(dx * dy) ? (num / Math.sqrt(dx * dy)).toFixed(2) : '0.00';
     }
 
-    function drawSvgChart(rows, total) {
-      const svg = document.getElementById("barChart");
-      const ns = "http://www.w3.org/2000/svg";
-      svg.innerHTML = "";
+    function clearTimers() { timers.forEach(clearTimeout); timers = []; }
 
-      const width = 640;
-      const height = 360;
-      const margin = { top: 36, right: 24, bottom: 52, left: 58 };
-      const plotW = width - margin.left - margin.right;
-      const plotH = height - margin.top - margin.bottom;
+    function showChange(rows) {
+      clearTimers();
+      guideLayer.innerHTML = '';
+      pointLayer.innerHTML = '';
+      if (!rows.length) return;
 
-      const maxVal = Math.max(...rows.map(r => r["人數"]), 5);
-      const step = maxVal <= 10 ? 2 : Math.ceil(maxVal / 5);
-      const yMax = Math.ceil(maxVal / step) * step;
+      const minX = Math.min(...rows.map((r) => r.x));
+      const maxX = Math.max(...rows.map((r) => r.x));
+      const minY = Math.floor(Math.min(...rows.map((r) => r.y)) - 1);
+      const maxY = Math.ceil(Math.max(...rows.map((r) => r.y)) + 1);
+      const spanX = maxX - minX || 1;
+      const spanY = maxY - minY || 1;
 
-      // Y 軸格線與刻度
-      for (let v = 0; v <= yMax; v += step) {
-        const y = margin.top + plotH - (v / yMax) * plotH;
+      drawAxes(minX, maxX, minY, maxY);
 
-        const line = document.createElementNS(ns, "line");
-        line.setAttribute("x1", margin.left);
-        line.setAttribute("x2", width - margin.right);
-        line.setAttribute("y1", y);
-        line.setAttribute("y2", y);
-        line.setAttribute("stroke", v === 0 ? "#475569" : "#1e293b");
-        line.setAttribute("stroke-width", v === 0 ? "1.5" : "1");
-        svg.appendChild(line);
+      const avgY = (rows.reduce((s, r) => s + r.y, 0) / rows.length).toFixed(2);
+      const corr = calcCorr(rows);
+      document.getElementById('statCount').textContent = `${rows.length} 筆`;
+      document.getElementById('statRange').textContent = `${minX}–${maxX}`;
+      document.getElementById('statAvg').textContent = avgY;
+      document.getElementById('statCorr').textContent = corr;
+      document.getElementById('chartSummary').textContent = `X: ${minX}~${maxX}｜Y: ${minY}~${maxY}｜r=${corr}`;
+      document.getElementById('tableBody').innerHTML = rows.map((r) => `<tr><td>${r.x}</td><td>${r.y}</td><td>${r.note}</td></tr>`).join('');
 
-        const label = document.createElementNS(ns, "text");
-        label.setAttribute("x", margin.left - 10);
-        label.setAttribute("y", y + 4);
-        label.setAttribute("text-anchor", "end");
-        label.setAttribute("fill", "#94a3b8");
-        label.setAttribute("font-size", "12");
-        label.textContent = v;
-        svg.appendChild(label);
-      }
+      rows.forEach((r, i) => {
+        const px = PAD.left + ((r.x - minX) / spanX) * PLOT_W;
+        const py = PAD.top + PLOT_H - ((r.y - minY) / spanY) * PLOT_H;
 
-      const palette = ["#22d3ee", "#818cf8", "#c084fc", "#34d399", "#fbbf24"];
-      const slotW = plotW / rows.length;
-      const barW = Math.min(76, slotW * 0.55);
+        const g = svgEl('g', { style: 'opacity:0;transition:opacity 0.25s ease;cursor:pointer;' });
+        const halo = svgEl('circle', { cx: px, cy: py, r: 7, fill: 'rgba(224,242,254,0.35)', filter: 'url(#whiteGlow)' });
+        halo.appendChild(svgEl('animate', { attributeName: 'r', values: '4;11;4', dur: '2.2s', begin: `${(i * 0.08).toFixed(2)}s`, repeatCount: 'indefinite' }));
+        halo.appendChild(svgEl('animate', { attributeName: 'opacity', values: '0.2;0.75;0.2', dur: '2.2s', begin: `${(i * 0.08).toFixed(2)}s`, repeatCount: 'indefinite' }));
+        g.appendChild(halo);
+        g.appendChild(svgEl('circle', { cx: px, cy: py, r: 4.2, fill: '#ffffff' }));
 
-      rows.forEach((row, i) => {
-        const val = row["人數"];
-        const barH = (val / yMax) * plotH;
-        const x = margin.left + i * slotW + (slotW - barW) / 2;
-        const y = margin.top + plotH - barH;
-        const pct = total > 0 ? ((val / total) * 100).toFixed(1) : "0.0";
-
-        const rect = document.createElementNS(ns, "rect");
-        rect.setAttribute("x", x);
-        rect.setAttribute("y", y);
-        rect.setAttribute("width", barW);
-        rect.setAttribute("height", Math.max(0, barH));
-        rect.setAttribute("rx", "6");
-        rect.setAttribute("fill", palette[i % palette.length]);
-        rect.style.cursor = "pointer";
-
-        rect.addEventListener("mouseenter", () => {
-          document.getElementById("infoBox").innerHTML =
-            `<strong>${row["年級"]}</strong>：<strong>${val} 人</strong>（占總人數 <strong>${pct}%</strong>）`;
+        g.addEventListener('mouseenter', () => {
+          guideLayer.innerHTML = '';
+          guideLayer.appendChild(svgEl('line', { x1: px, y1: PAD.top, x2: px, y2: PAD.top + PLOT_H, stroke: 'rgba(255,255,255,0.5)', 'stroke-dasharray': '4 4' }));
+          guideLayer.appendChild(svgEl('line', { x1: PAD.left, y1: py, x2: VB_W - PAD.right, y2: py, stroke: 'rgba(255,255,255,0.5)', 'stroke-dasharray': '4 4' }));
         });
-        svg.appendChild(rect);
+        g.addEventListener('mousemove', (e) => {
+          tooltip.style.display = 'block';
+          tooltip.style.left = `${e.clientX + 14}px`;
+          tooltip.style.top = `${e.clientY + 14}px`;
+          tooltip.innerHTML = `<strong>X=${r.x}</strong>, <strong>Y=${r.y}</strong><br>${r.note || ''}`;
+        });
+        g.addEventListener('mouseleave', () => { guideLayer.innerHTML = ''; tooltip.style.display = 'none'; });
 
-        const countText = document.createElementNS(ns, "text");
-        countText.setAttribute("x", x + barW / 2);
-        countText.setAttribute("y", y - 9);
-        countText.setAttribute("text-anchor", "middle");
-        countText.setAttribute("fill", "#f8fafc");
-        countText.setAttribute("font-size", "14");
-        countText.setAttribute("font-weight", "700");
-        countText.textContent = val;
-        svg.appendChild(countText);
-
-        const gradeText = document.createElementNS(ns, "text");
-        gradeText.setAttribute("x", x + barW / 2);
-        gradeText.setAttribute("y", margin.top + plotH + 24);
-        gradeText.setAttribute("text-anchor", "middle");
-        gradeText.setAttribute("fill", "#e2e8f0");
-        gradeText.setAttribute("font-size", "13");
-        gradeText.textContent = row["年級"];
-        svg.appendChild(gradeText);
+        pointLayer.appendChild(g);
+        timers.push(setTimeout(() => { g.style.opacity = '1'; }, i * 35));
       });
     }
 
-    async function loadExternalJson() {
-      try {
-        const res = await fetch("./08-03.json", { cache: "no-store" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const text = await res.text();
-        const rows = parseAndNormalize(text);
-        render(rows, "SYNCED // 08-03.json", true);
-      } catch (err) {
-        render(DEFAULT_DATA, "DEFAULT // 請上傳 08-03.json", true);
-      }
-    }
-
-    const jsonInput = document.getElementById("jsonInput");
-    const dropzone = document.getElementById("dropzone");
-
-    function handleFile(file) {
+    const uploadBtn = document.getElementById('uploadBtn');
+    const csvFile = document.getElementById('csvFile');
+    uploadBtn.addEventListener('click', () => { csvFile.value = ''; csvFile.click(); });
+    csvFile.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const rows = parseAndNormalize(ev.target.result);
-          render(rows, `LOADED // ${file.name}`, true);
-        } catch (err) {
-          document.getElementById("infoBox").innerHTML =
-            `<span style="color:#fca5a5;">讀取失敗：${err.message}</span>`;
+      reader.onload = () => {
+        const text = String(reader.result || '');
+        const apply = (raw, tag) => {
+          pendingRows = parseCSV(raw);
+          pendingLabel = `${file.name}${tag}`;
+          document.getElementById('status').textContent = `已上傳「${pendingLabel}」（${pendingRows.length} 筆），請按「顯示變化」`;
+        };
+        if (text.includes('\uFFFD')) {
+          const r2 = new FileReader();
+          r2.onload = () => apply(String(r2.result || ''), ' (BIG5)');
+          r2.readAsText(file, 'big5');
+          return;
         }
+        apply(text, '');
       };
-      reader.readAsText(file, "utf-8");
-    }
-
-    jsonInput.addEventListener("change", (e) => {
-      if (e.target.files?.[0]) handleFile(e.target.files[0]);
+      reader.readAsText(file, 'utf-8');
     });
 
-    ["dragenter", "dragover"].forEach(evt => {
-      dropzone.addEventListener(evt, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        dropzone.classList.add("dragover");
-      });
-    });
-
-    ["dragleave", "dragend"].forEach(evt => {
-      dropzone.addEventListener(evt, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        dropzone.classList.remove("dragover");
-      });
-    });
-
-    dropzone.addEventListener("drop", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      dropzone.classList.remove("dragover");
-      if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]);
-    });
-
-    document.getElementById("fetchBtn").addEventListener("click", loadExternalJson);
-
-    document.getElementById("applyBtn").addEventListener("click", () => {
-      try {
-        const rows = parseAndNormalize(document.getElementById("jsonEditor").value);
-        render(rows, "EDITED // 手動套用", false);
-      } catch (err) {
-        document.getElementById("infoBox").innerHTML =
-          `<span style="color:#fca5a5;">JSON 語法錯誤：${err.message}</span>`;
+    document.getElementById('showChangeBtn').addEventListener('click', () => {
+      if (!pendingRows.length) {
+        document.getElementById('status').textContent = '請先按「上傳 CSV」選擇檔案';
+        return;
       }
+      document.getElementById('status').textContent = `顯示中：${pendingLabel}（${pendingRows.length} 筆）`;
+      showChange(pendingRows);
     });
 
-    document.getElementById("resetBtn").addEventListener("click", () => {
-      render(DEFAULT_DATA, "RESET // 預設資料", true);
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      clearTimers();
+      guideLayer.innerHTML = '';
+      pointLayer.innerHTML = '';
+      drawAxes(0, 20, 92, 104);
+      document.getElementById('status').textContent = '已重置為空白星盤';
     });
-
-    render(DEFAULT_DATA, "READY // 預設資料", true);
-    if (window.location.protocol !== "file:") {
-      loadExternalJson();
-    }
   </script>
 </body>
 </html>
